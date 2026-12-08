@@ -1,0 +1,23 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/main.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/planet/planet.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/ship/ship.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="4"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Planet" type="Node3D" parent="."]
+script = ExtResource("2")
+
+[node name="Ship" type="Node3D" parent="."]
+script = ExtResource("3")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+near = 0.3
+far = 400000.0
+current = true
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("4")
