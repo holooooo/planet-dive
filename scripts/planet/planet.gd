@@ -24,6 +24,12 @@ signal seed_changed(seed: int)
 @export var shadow_min_level := 8      ## chunks at or above this level cast shadows
 
 var sea_level := 0.0
+var bump := 1.0                       ## recording: terrain height multiplier (see set_bump)
+var flash_new := false                ## recording: newly built chunk meshes flash (--flash-new)
+var flash_clock := 0.0                ## seconds, driven by Movie
+var built_count := 0                  ## total chunk meshes created so far (recording meta)
+const FLASH_SECONDS := 0.6
+var _flashes: Array = []              ## [MeshInstance3D, StandardMaterial3D, t_start]
 var debug_lod := false:
 	set(v):
 		debug_lod = v
@@ -93,6 +99,26 @@ func set_terrain_material(m: ShaderMaterial) -> void:
 
 ## Regenerate the whole planet for a seed (same seed => identical planet).
 func set_seed(s: int) -> void:
+	_regen(s, true)
+
+
+## Rebuild every chunk from the current seed (recording: bump / octave changes).
+func rebuild_terrain() -> void:
+	_regen(seed, false)
+
+
+func set_bump(f: float) -> void:
+	bump = f
+	rebuild_terrain()
+
+
+func set_octaves(n: int) -> void:
+	TerrainHeight.octave_limit = n
+	scatter_enabled = scatter_enabled and not (n > 0 and n < 6)
+	rebuild_terrain()
+
+
+func _regen(s: int, emit: bool) -> void:
 	seed = s
 	_generation += 1
 	for n in _inflight:
@@ -114,13 +140,18 @@ func set_seed(s: int) -> void:
 	_dead_in_list = 0
 	_chunk_total = 0
 	_chunk_visible = 0
+	_flashes.clear()
 	terrain = TerrainHeight.new(s, radius)
-	sea_level = terrain.sea_level
+	terrain.bump = bump
+	sea_level = terrain.sea_level * bump
 	_push_material_params()
+	if look_node != null and not emit and look_node.has_method("set_sea_level"):
+		look_node.call("set_sea_level", sea_level)
 	for f in 6:
 		var r := _make_node(f, 0, 0, 0, null)
 		_roots.append(r)
-	seed_changed.emit(s)
+	if emit:
+		seed_changed.emit(s)
 
 
 func _assign_material(n: QuadChunk) -> void:
@@ -206,6 +237,7 @@ func tick() -> void:
 	var t3 := Time.get_ticks_usec()
 	prof_final_usec = t3 - t2
 	last_tick_usec = t3 - t0
+	update_flashes()
 
 
 ## Finish every build needed for the current camera synchronously (movie mode).
@@ -222,6 +254,7 @@ func build_all_sync() -> void:
 	_attach_props(0, true)
 	_update_tree()
 	_unlimited = false
+	update_flashes()
 
 
 # ---------------------------------------------------------------- quadtree
@@ -476,7 +509,36 @@ func _create_mesh(n: QuadChunk) -> void:
 	if n.result.has("mmis"):
 		n.pending_mmis = n.result["mmis"]
 	n.mesh_inst = mi
+	built_count += 1
+	if flash_new:
+		var fm := StandardMaterial3D.new()
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fm.albedo_color = Color(1.0, 1.0, 1.0, 0.8)
+		fm.no_depth_test = false
+		mi.material_overlay = fm
+		_flashes.append([mi, fm, flash_clock])
 	n.state = QuadChunk.State.READY
 	n.result = {}
 	_chunk_total += 1
 	_refresh_vis(n)
+
+
+## Fade out the new-chunk flash overlays (--flash-new); driven by `flash_clock`.
+func update_flashes() -> void:
+	if _flashes.is_empty():
+		return
+	var keep: Array = []
+	for e in _flashes:
+		var mi = e[0]
+		if not is_instance_valid(mi) or mi.is_queued_for_deletion():
+			continue
+		var k := 1.0 - (flash_clock - float(e[2])) / FLASH_SECONDS
+		if k <= 0.0:
+			mi.material_overlay = null
+			continue
+		var m: StandardMaterial3D = e[1]
+		m.albedo_color = Color(1.0, 1.0, 1.0, 0.8 * k * k)
+		keep.append(e)
+	_flashes = keep

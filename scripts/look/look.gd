@@ -148,10 +148,17 @@ func _build_shells() -> void:
 		_shells[int(tok)].visible = false
 
 
+var palette_index := -1     ## recording: >= 0 forces PALETTES[palette_index] regardless of seed (--palette=N)
+
+
+func palette_count() -> int:
+	return PALETTES.size()
+
+
 func _apply_seed(s: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(s) ^ 0x5eed
-	var pal: Dictionary = PALETTES[posmod(s, PALETTES.size())].duplicate()
+	var pal: Dictionary = PALETTES[posmod(s if palette_index < 0 else palette_index, PALETTES.size())].duplicate()
 	var hue_nudge := rng.randf_range(-0.03, 0.03)
 	for k in ["grass_a", "grass_b", "meadow", "rock", "rock_dark", "sand"]:
 		var cc: Color = pal[k]
@@ -178,6 +185,14 @@ func _apply_seed(s: int) -> void:
 		sea = _planet.sea_level
 	tm.set_shader_parameter("sea_level", sea)
 	_ocean.visible = sea > 1.0
+	_ocean_mat.set_shader_parameter("radius", _radius + sea)
+
+
+## Recording: change the sea level without re-seeding (bump shot scales it with the terrain).
+func set_sea_level(sea: float) -> void:
+	if _terrain_mat:
+		_terrain_mat.set_shader_parameter("sea_level", sea)
+	_ocean.visible = sea > 0.05
 	_ocean_mat.set_shader_parameter("radius", _radius + sea)
 
 

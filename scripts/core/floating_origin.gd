@@ -11,10 +11,11 @@ signal shifted(offset: Vector3)
 var reference: Node3D
 var root: Node
 var shift_count := 0
+var enabled := true     ## recording (jitter_far): false = never shift
 
 
 func apply() -> void:
-	if reference == null or root == null:
+	if not enabled or reference == null or root == null:
 		return
 	var p := reference.global_position
 	if p.length() < threshold:

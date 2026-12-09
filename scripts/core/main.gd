@@ -75,6 +75,7 @@ func _ready() -> void:
 	bench = args["bench"]
 	if args["movie"]:
 		movie = Movie.new()
+		movie.floating = floating
 		movie.setup(args, planet, ship, cam)
 		hud.visible = movie.show_hud
 		movie.step(0.0)
@@ -127,6 +128,7 @@ func _process(delta: float) -> void:
 		var done := movie.step(delta)
 		floating.apply()
 		planet.build_all_sync()
+		movie.log_frame()
 		if done and movie.write_movie:
 			get_tree().quit()
 	elif bench:
